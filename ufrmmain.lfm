@@ -832,6 +832,11 @@ object frm_p: Tfrm_p
                 FieldName = 'PRD_ID'
               end            
               item
+                Title.Caption = 'Referência'
+                Width = 110
+                FieldName = 'PRD_REFERENCIA'
+              end            
+              item
                 Title.Caption = 'Descrição'
                 FieldName = 'PRD_DESCRICAO'
               end            
@@ -840,7 +845,7 @@ object frm_p: Tfrm_p
                 FieldName = 'PRD_UN_VENDA'
               end            
               item
-                Title.Caption = 'RS Custo'
+                Title.Caption = 'R$ Custo'
                 FieldName = 'PRD_PRECO_CUSTO'
               end            
               item
@@ -2561,7 +2566,8 @@ object frm_p: Tfrm_p
       '-- Parâmetros opcionais restringem o cadastro pelos filtros informados.'
       '-- PRODUTOS_ZERO=1 mostra todos; =0 mostra apenas vendidos acima do estoque.'
       'WHERE'
-      '    (CAST(:DESC AS VARCHAR(255)) IS NULL'
+      '    1 = 1 /*TIPO*/'
+      '    AND (CAST(:DESC AS VARCHAR(255)) IS NULL'
       '        OR P.PRD_DESCRICAO LIKE :DESC)'
       '    AND (CAST(:FOR AS INTEGER) IS NULL'
       '        OR P.PRD_FORNECEDOR = :FOR)'

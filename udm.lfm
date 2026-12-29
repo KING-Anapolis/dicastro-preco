@@ -14,7 +14,6 @@ object data: Tdata
     Port = 3050
     Database = 'C:\UpSystem\DADOS\CHEMIE_RELATORIO_DADOS.FDB'
     User = 'SYSDBA'
-    Password = 'masterkey'
     Protocol = 'firebird'
     LibraryLocation = 'C:\github\dicastro-preco\64fbclient.dll'
     Left = 48
@@ -502,7 +501,8 @@ object data: Tdata
       '    p.prd_setor,'
       '    s.set_descricao,'
       '    p.prd_fornecedor,'
-      '    f.pes_rsocial_nome'
+      '    f.pes_rsocial_nome,'
+      '    p.prd_referencia'
       'FROM tb_produto p'
       ''
       'LEFT JOIN tb_prod_grupo g'
@@ -520,7 +520,7 @@ object data: Tdata
       'LEFT JOIN tb_pessoa f'
       '       ON f.pes_id = p.prd_fornecedor'
       ''
-      'WHERE p.prd_tipo_produto = ''N'''
+      'WHERE 1 = 1 /*TIPO*/'
       ''
       'AND ('
       '    :STATUS = ''T'''
@@ -731,6 +731,17 @@ object data: Tdata
       ReadOnly = False
       Required = False
       Size = 100
+    end
+    object qryProdutosPRD_REFERENCIA: TZRawStringField
+      DisplayLabel = 'Referência'
+      FieldKind = fkData
+      FieldName = 'PRD_REFERENCIA'
+      Index = 16
+      LookupCache = False
+      ProviderFlags = [pfInUpdate, pfInWhere]
+      ReadOnly = False
+      Required = False
+      Size = 60
     end
   end
   object qryCompras: TZQuery

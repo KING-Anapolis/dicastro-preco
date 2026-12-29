@@ -6,7 +6,8 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls,
-  Spin, ColorSpeedButton, LCLIntf, uFuncoes, uTema, uLembrarLogin;
+  Spin, ColorSpeedButton, LCLIntf, uFuncoes, uTema, uLembrarLogin,
+  uTipoProduto, uJanela;
 
 type
 
@@ -30,6 +31,10 @@ type
   private
     FBtnSalvar: TColorSpeedButton;
     FBtnEsquecer: TColorSpeedButton;
+    FTipos: array[Low(TIPOS_PRODUTO)..High(TIPOS_PRODUTO)] of TCheckBox;
+    procedure Salvar;
+    procedure CriarTipos;
+    procedure MarcarTodosClick(Sender: TObject);
     procedure Modernizar;
     procedure AtualizarBotaoEsquecer;
     procedure EsquecerClick(Sender: TObject);
@@ -49,26 +54,62 @@ implementation
 
 procedure TfrmConf.Panel3Click(Sender: TObject);
 begin
-    PGravaINI(
-          'DICASTRO',
-          'TAM_FONTE',
-          IntToStr(SpinEdit1.Value)
-        );
+  Salvar;
+end;
 
-    PGravaINI(
-          'DICASTRO',
-          'HIS_LINHAS',
-           IntToStr(SpinEdit2.Value)
-     );
+procedure TfrmConf.Salvar;
+var
+  Tipos: String;
+  I: Integer;
+begin
+  Tipos := '';
+  for I := Low(FTipos) to High(FTipos) do
+    if FTipos[I].Checked then
+    begin
+      if Tipos <> '' then Tipos := Tipos + ',';
+      Tipos := Tipos + TIPOS_PRODUTO[I].Codigo;
+    end;
+  if Tipos = '' then
+  begin
+    MessageDlg('Tipo de produto', 'Marque pelo menos um tipo de produto.',
+      mtWarning, [mbOK], 0);
+    Exit;
+  end;
 
+  PGravaINI('DICASTRO', 'TAM_FONTE', IntToStr(SpinEdit1.Value));
+  PGravaINI('DICASTRO', 'HIS_LINHAS', IntToStr(SpinEdit2.Value));
+  PGravaINI('DICASTRO', 'MOSTRAR_INATIVOS', IntToStr(Ord(ckInativos.Checked)));
+  GravarTiposEscolhidos(Tipos);
+  Close;
+end;
 
-    PGravaINI(
-        'DICASTRO',
-        'MOSTRAR_INATIVOS',
-        BoolToStr(ckInativos.Checked)
-    );
+{ Uma caixa por tipo, em duas colunas, entre os inativos e os botões. }
+procedure TfrmConf.CriarTipos;
+var
+  I, Linhas: Integer;
+begin
+  if FTipos[0] <> nil then Exit;
+  NovoRotulo(Self, Panel1, 'Tipo de Produto', 8, 176).Font.Style := [fsBold];
+  Linhas := (Length(FTipos) + 1) div 2;
+  for I := Low(FTipos) to High(FTipos) do
+  begin
+    FTipos[I] := TCheckBox.Create(Self);
+    FTipos[I].Name := 'ckTipo' + IntToStr(I);
+    FTipos[I].Parent := Panel1;
+    FTipos[I].AutoSize := False;
+    FTipos[I].Caption := TIPOS_PRODUTO[I].Nome;
+    FTipos[I].SetBounds(Escala(8 + 152 * (I div Linhas)),
+      Escala(200 + 26 * (I mod Linhas)), Escala(145), Escala(22));
+  end;
+  NovoBotao(Self, Panel1, 'Marcar todos', 8, 362, 121, @MarcarTodosClick);
+end;
 
-    Self.Close;
+procedure TfrmConf.MarcarTodosClick(Sender: TObject);
+var
+  I: Integer;
+begin
+  for I := Low(FTipos) to High(FTipos) do
+    FTipos[I].Checked := True;
 end;
 
 procedure TfrmConf.FormCreate(Sender: TObject);
@@ -100,6 +141,7 @@ begin
     FBtnEsquecer.ShowHint := True;
     FBtnEsquecer.OnClick := @EsquecerClick;
   end;
+  CriarTipos;
   AplicarTema(Self);
 end;
 
@@ -138,6 +180,9 @@ begin
 end;
 
 procedure TfrmConf.FormShow(Sender: TObject);
+var
+  Tipos: String;
+  I: Integer;
 begin
   SetWindowRgn(Handle, CreateRoundRectRgn(0, 0, Width + 1, Height + 1, 20, 20), True);
   AplicarTema(Self);
@@ -168,31 +213,16 @@ begin
         'DICASTRO',
         'MOSTRAR_INATIVOS',
         '0'
-      ) = '1';
+      ) <> '0';
+
+  Tipos := TiposEscolhidos;
+  for I := Low(FTipos) to High(FTipos) do
+    FTipos[I].Checked := TipoMarcado(Tipos, TIPOS_PRODUTO[I].Codigo);
 end;
 
 procedure TfrmConf.Label2Click(Sender: TObject);
 begin
-    PGravaINI(
-          'DICASTRO',
-          'TAM_FONTE',
-          IntToStr(SpinEdit1.Value)
-        );
-
-    PGravaINI(
-          'DICASTRO',
-          'HIS_LINHAS',
-           IntToStr(SpinEdit2.Value)
-     );
-
-
-    PGravaINI(
-        'DICASTRO',
-        'MOSTRAR_INATIVOS',
-        BoolToStr(ckInativos.Checked)
-    );
-
-    Self.Close;
+  Salvar;
 end;
 
 end.

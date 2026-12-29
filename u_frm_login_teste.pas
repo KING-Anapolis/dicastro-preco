@@ -55,6 +55,9 @@ implementation
 
 {$R *.lfm}
 
+uses
+  uConexao;
+
 { Tfrm_login }
 
 procedure Tfrm_login.FormActivate(Sender: TObject);
@@ -158,6 +161,8 @@ begin
     on E: Exception do
     begin
       GravaLog('Falha no login automático: ' + E.Message, 'ERRO');
+      { queda de conexão não invalida a senha lembrada }
+      if EhConexaoPerdida(E) or not Conexao.Ativa then Exit(False);
       Result := False;
     end;
   end;

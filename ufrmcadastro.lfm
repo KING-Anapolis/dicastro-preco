@@ -1268,15 +1268,29 @@ object frmCadastro: TfrmCadastro
   object qryUnidades: TZQuery
     Connection = data.zCon
     SQL.Strings = (
-      'SELECT'
-      ' u.prdu_unidade,'
-      ' u.prdu_cod_barras,'
-      ' u.prdu_preco_venda'
-      'FROM TB_PRODUTO_UNIDADE U'
-      'where u.prdu_produto = :PROD'
-      'and u.prdu_utilizar_venda = ''S'''
+      'SELECT X.UNIDADE, X.OPERACAO, X.QUANTIDADE, X.CUSTO, X.VENDA,'
+      '  CAST(CASE WHEN X.CUSTO > 0 AND X.VENDA > 0 THEN (X.VENDA - X.CUSTO) / X.CUSTO * 100 END'
+      '       AS DOUBLE PRECISION) AS MARKUP, X.COD_BARRAS'
+      'FROM ('
+      '  SELECT U.PRDU_UNIDADE AS UNIDADE,'
+      '    CAST(CASE U.PRDU_FATOR_CONVERSAO WHEN ''D'' THEN ''Divide por'''
+      '         ELSE ''Multiplica por'' END AS VARCHAR(20)) AS OPERACAO,'
+      '    CAST(U.PRDU_QUANTIDADE AS DOUBLE PRECISION) AS QUANTIDADE,'
+      '    CAST(CASE WHEN COALESCE(U.PRDU_QUANTIDADE, 0) <= 0 THEN U.PRDU_PRECO_CUSTO'
+      '      WHEN U.PRDU_FATOR_CONVERSAO = ''D'''
+      '        THEN CAST(:CUSTO AS DOUBLE PRECISION) / U.PRDU_QUANTIDADE'
+      '      ELSE CAST(:CUSTO AS DOUBLE PRECISION) * U.PRDU_QUANTIDADE'
+      '      END AS DOUBLE PRECISION) AS CUSTO,'
+      '    CAST(U.PRDU_PRECO_VENDA AS DOUBLE PRECISION) AS VENDA,'
+      '    U.PRDU_COD_BARRAS AS COD_BARRAS'
+      '  FROM TB_PRODUTO_UNIDADE U'
+      '  WHERE U.PRDU_PRODUTO = :PROD AND U.PRDU_UTILIZAR_VENDA = ''S'''
+      ') X'
     )
     Params = <    
+      item
+        Name = 'CUSTO'
+      end    
       item
         Name = 'PROD'
       end>
@@ -1284,45 +1298,11 @@ object frmCadastro: TfrmCadastro
     Top = 133
     ParamData = <    
       item
+        Name = 'CUSTO'
+      end    
+      item
         Name = 'PROD'
       end>
-    object qryUnidadesPRDU_UNIDADE: TZRawStringField
-      DisplayLabel = 'UN'
-      FieldKind = fkData
-      FieldName = 'PRDU_UNIDADE'
-      Index = 0
-      LookupCache = False
-      ProviderFlags = [pfInUpdate, pfInWhere]
-      ReadOnly = True
-      Required = False
-      Size = 6
-    end
-    object qryUnidadesPRDU_COD_BARRAS: TZRawStringField
-      DisplayLabel = 'Cod. Barras'
-      FieldKind = fkData
-      FieldName = 'PRDU_COD_BARRAS'
-      Index = 1
-      LookupCache = False
-      ProviderFlags = [pfInUpdate, pfInWhere]
-      ReadOnly = True
-      Required = False
-    end
-    object qryUnidadesPRDU_PRECO_VENDA: TZFMTBCDField
-      DisplayLabel = 'R$ Preço'
-      FieldKind = fkData
-      FieldName = 'PRDU_PRECO_VENDA'
-      Index = 2
-      LookupCache = False
-      ProviderFlags = [pfInUpdate, pfInWhere]
-      ReadOnly = False
-      Required = False
-      DisplayFormat = ',0.00'
-      Precision = 15
-      Currency = True
-      MaxValue = '0'
-      MinValue = '0'
-      Size = 6
-    end
   end
   object dsUnidades: TDataSource
     DataSet = qryUnidades

@@ -8,7 +8,7 @@ uses
   Classes, SysUtils, DB, SQLDB, Forms, Controls, Graphics, Dialogs, ExtCtrls,
   StdCtrls, DBCtrls, Buttons, ComCtrls, DBGrids, ColorSpeedButton, uDm, Windows,
   uGrupoEdit, uMarcaEdit, uSetorEdit, uSubGrupoEdit, ZDataset,
-  ZAbstractRODataset, Variants;
+  ZAbstractRODataset, Variants, Math, LCLType;
 
 type
 
@@ -56,9 +56,6 @@ type
     PageControl1: TPageControl;
     Panel1: TPanel;
     pnl_fundo: TPanel;
-    qryUnidadesPRDU_COD_BARRAS: TZRawStringField;
-    qryUnidadesPRDU_PRECO_VENDA: TZFMTBCDField;
-    qryUnidadesPRDU_UNIDADE: TZRawStringField;
     TabSheet1: TTabSheet;
     TabSheet2: TTabSheet;
     qryUnidades: TZQuery;
@@ -88,7 +85,11 @@ type
       Shift: TShiftState; X, Y: Integer);
     procedure TabSheet2Show(Sender: TObject);
   private
-
+    FMarkupDigitado: Boolean;
+    procedure AplicarMarkup;
+    procedure edtMarkupKeyPress(Sender: TObject; var Key: Char);
+    procedure TeclaFormulario(Sender: TObject; var Key: Word;
+      Shift: TShiftState);
   public
     procedure CarregaProduto(const ID: Integer);
     procedure FormataMoeda(const Edt: TDBEdit);
@@ -119,6 +120,7 @@ end;
 procedure TfrmCadastro.cbbGrupoChange(Sender: TObject);
 begin
   CarregaSubGrupo;
+  FMarkupDigitado := False;
   AtualizaBotaoLookup(cbbGrupo, btnEGrupo);
 end;
 
@@ -149,11 +151,14 @@ end;
 
 procedure TfrmCadastro.edtMarkupChange(Sender: TObject);
 begin
+  if edtMarkup.Focused then
+    FMarkupDigitado := True;
   FormataMarkup;
 end;
 
 procedure TfrmCadastro.edtMarkupExit(Sender: TObject);
 begin
+  AplicarMarkup;
   FormataMoedaE(edtMarkup);
   FormataMarkup;
 end;
@@ -170,6 +175,11 @@ end;
 
 procedure TfrmCadastro.FormShow(Sender: TObject);
 begin
+  KeyPreview := True;
+  OnKeyDown := @TeclaFormulario;
+  edtMarkup.OnKeyPress := @edtMarkupKeyPress;
+  edtMarkup.ShowHint := True;
+  edtMarkup.Hint := 'Digite o markup desejado e tecle Enter para calcular o preço de venda';
   FormataMoeda(edtCusto);
   FormataMoeda(edtVenda);
   FormataMoedaE(edtMarkup);
@@ -196,41 +206,103 @@ begin
     end;
 end;
 
+{ Unidades de conversão com o custo calculado a partir do custo atual do
+  produto (inclusive o que acabou de ser digitado). }
 procedure TfrmCadastro.TabSheet2Show(Sender: TObject);
+
+  procedure Coluna(const ACampo, ATitulo, AMascara: String; ALargura: Integer);
+  var
+    C: TColumn;
+    Campo: TField;
+  begin
+    Campo := qryUnidades.FieldByName(ACampo);
+    if (AMascara <> '') and (Campo is TNumericField) then
+      TNumericField(Campo).DisplayFormat := AMascara;
+    C := DBGrid1.Columns.Add;
+    C.FieldName := ACampo;
+    C.Title.Caption := ATitulo;
+    C.Width := Scale96ToForm(ALargura);
+  end;
+
 begin
   qryUnidades.Close;
-  qryUnidades.ParamByName('PROD').Value:= StrToInt(edtId.Text);
+  qryUnidades.ParamByName('PROD').AsInteger := StrToIntDef(edtId.Text, 0);
+  qryUnidades.ParamByName('CUSTO').AsFloat :=
+    data.qryProdCad.FieldByName('PRD_PRECO_CUSTO').AsFloat;
+  DBGrid1.Columns.Clear;
   qryUnidades.Open;
+  DBGrid1.ReadOnly := True;
+  Coluna('UNIDADE', 'UN', '', 42);
+  Coluna('OPERACAO', 'Conversão', '', 90);
+  Coluna('QUANTIDADE', 'Qtd.', '#,##0.###', 48);
+  Coluna('CUSTO', 'R$ Custo', '#,##0.00', 72);
+  Coluna('VENDA', 'R$ Venda', '#,##0.00', 72);
+  Coluna('MARKUP', 'Markup %', '#,##0.0', 66);
+  Coluna('COD_BARRAS', 'Cód. barras', '', 110);
 end;
 
 procedure TfrmCadastro.btnSalvarClick(Sender: TObject);
+var
+  Grupo: TField;
 begin
+  AplicarMarkup;
   if dsProd.DataSet.State in dsEditModes then
   begin
-    if cbbSubGrupo.Text <> '' then
-      dsProd.DataSet.FieldByName('PRD_GRUPO').AsInteger := cbbGrupo.KeyValue
-    else
-      dsProd.DataSet.FieldByName('PRD_GRUPO').Clear;
-
-    if cbbSubGrupo.Text <> '' then
-      dsProd.DataSet.FieldByName('PRD_SUBGRUPO').AsInteger := cbbSubGrupo.KeyValue
-    else
+    { grupo, subgrupo, setor e marca são gravados pelos próprios combos; aqui
+      só se limpa o subgrupo que ficou sobrando de outro grupo }
+    Grupo := dsProd.DataSet.FieldByName('PRD_GRUPO');
+    if (cbbSubGrupo.Text = '') and
+       (VarToStr(Grupo.Value) <> VarToStr(Grupo.OldValue)) then
       dsProd.DataSet.FieldByName('PRD_SUBGRUPO').Clear;
-
-    if cbbSubGrupo.Text <> '' then
-      dsProd.DataSet.FieldByName('PRD_SETOR').AsInteger := cbbSetor.KeyValue
-    else
-      dsProd.DataSet.FieldByName('PRD_SETOR').Clear;
-
-    if cbbSubGrupo.Text <> '' then
-      dsProd.DataSet.FieldByName('PRD_MARCA').AsInteger := cbbMarca.KeyValue
-    else
-      dsProd.DataSet.FieldByName('PRD_MARCA').Clear;
 
     dsProd.DataSet.Post;
   end;
 
   ModalResult := mrOk;
+end;
+
+{ Preço sugerido: aplica o markup digitado sobre o custo. }
+procedure TfrmCadastro.AplicarMarkup;
+var
+  Custo, Markup: Double;
+begin
+  if not FMarkupDigitado then Exit;
+  FMarkupDigitado := False;
+  Custo := StrToFloatDef(edtCusto.Text, 0);
+  if not TryStrToFloat(Trim(edtMarkup.Text), Markup) then Exit;
+  if (Custo <= 0) or (Markup <= -100) or not dsProd.DataSet.Active then Exit;
+  if not (dsProd.DataSet.State in dsEditModes) then
+    dsProd.DataSet.Edit;
+  dsProd.DataSet.FieldByName('PRD_PRECO_VENDA').AsFloat :=
+    { a folga compensa o erro binário: 121,575 arredonda para 121,58 }
+    SimpleRoundTo(Custo * (1 + Markup / 100) + 1E-7, -2);
+  FormataMoeda(edtVenda);
+  FMarkupDigitado := False;
+end;
+
+procedure TfrmCadastro.edtMarkupKeyPress(Sender: TObject; var Key: Char);
+begin
+  if Key = #13 then
+  begin
+    Key := #0;
+    AplicarMarkup;
+    edtMarkup.SelectAll;
+  end;
+end;
+
+procedure TfrmCadastro.TeclaFormulario(Sender: TObject; var Key: Word;
+  Shift: TShiftState);
+begin
+  if Key = VK_F12 then
+  begin
+    Key := 0;
+    btnSalvarClick(btnSalvar);
+  end
+  else if Key = VK_ESCAPE then
+  begin
+    Key := 0;
+    Close;
+  end;
 end;
 
 procedure TfrmCadastro.btnEGrupoClick(Sender: TObject);

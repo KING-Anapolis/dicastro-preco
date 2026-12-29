@@ -165,6 +165,7 @@ type
     qryProdutosPRD_MARCA: TZIntegerField;
     qryProdutosPRD_PRECO_CUSTO: TZFMTBCDField;
     qryProdutosPRD_PRECO_VENDA: TZFMTBCDField;
+    qryProdutosPRD_REFERENCIA: TZRawStringField;
     qryProdutosPRD_SETOR: TZIntegerField;
     qryProdutosPRD_SUBGRUPO: TZIntegerField;
     qryProdutosPRD_UN_VENDA: TZRawStringField;
@@ -231,12 +232,15 @@ type
     qryRegistro: TZQuery;
     qryExec: TZQuery;
   private
-
+    { bloqueios que não puderam ser removidos por falta de conexão }
+    FBloqueiosPendentes: array of Integer;
   public
     function ConectaDB: Boolean;
     function UserLogin(const Login, Senha: String): Boolean;
     procedure RegistrarUsoProduto(const AID: Integer);
     procedure RemoverUsoProduto(const AID: Integer);
+    procedure LiberarUsoProduto(const AID: Integer);
+    procedure LiberarBloqueiosPendentes;
     function GetSequencia(const Tabela, Campo: String): Integer;
     procedure AtualizaHistorico(AQuantidade: Integer);
   end;
@@ -272,6 +276,8 @@ begin
       zCon.Port := 3050;
 
     zCon.Database := Variaveis.PathBanco;
+    { servidor fora do ar não pode travar a tela por tempo indefinido }
+    zCon.Properties.Values['isc_dpb_connect_timeout'] := '5';
     zCon.Connect;
 
     Result := zCon.Connected;
@@ -363,6 +369,35 @@ begin
 
   qryExec.ExecSQL;
   //zCon.Commit;
+end;
+
+{ Remove o bloqueio do produto; sem conexão, guarda para depois da reconexão. }
+procedure Tdata.LiberarUsoProduto(const AID: Integer);
+begin
+  try
+    if not zCon.Connected then
+      raise Exception.Create('sem conexão');
+    RemoverUsoProduto(AID);
+  except
+    on E: Exception do
+    begin
+      SetLength(FBloqueiosPendentes, Length(FBloqueiosPendentes) + 1);
+      FBloqueiosPendentes[High(FBloqueiosPendentes)] := AID;
+      GravaLog('Bloqueio do produto ' + IntToStr(AID) +
+        ' será removido após a reconexão: ' + E.Message, 'AVISO');
+    end;
+  end;
+end;
+
+procedure Tdata.LiberarBloqueiosPendentes;
+var
+  Pendentes: array of Integer;
+  I: Integer;
+begin
+  Pendentes := Copy(FBloqueiosPendentes);
+  SetLength(FBloqueiosPendentes, 0);
+  for I := 0 to High(Pendentes) do
+    LiberarUsoProduto(Pendentes[I]);
 end;
 
 function Tdata.GetSequencia(const Tabela, Campo: String): Integer;

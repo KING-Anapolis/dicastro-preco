@@ -73,7 +73,8 @@ procedure PreencherColunas(AGrade: TCustomDBGrid; const ACampos: String);
 implementation
 
 uses
-  Buttons, uMetaDarkStyle, uDarkStyleSchemes, uWin32WidgetSetDark, uInstancia;
+  Buttons, LCLIntf, uMetaDarkStyle, uDarkStyleSchemes, uWin32WidgetSetDark,
+  uInstancia;
 
 const
   FONTE_PADRAO = 'Segoe UI';
@@ -310,7 +311,7 @@ var
   DS: TDataSet;
   Campo: TField;
   Sel, Par, Primeira, Ultima: Boolean;
-  I, X, Y, Larg: Integer;
+  I, X, Y, Larg, EstadoDC: Integer;
   Txt: String;
   Alinha: TAlignment;
   TS: TTextStyle;
@@ -344,8 +345,11 @@ begin
 
     Cv.Brush.Color := Paleta.Selecao;
     Cv.Pen.Color := Paleta.Selecao;
-    Cv.ClipRect := ARect;
-    Cv.Clipping := True;
+    { salva o recorte da grade: desligar Cv.Clipping o apagaria e o texto
+      das colunas parcialmente visíveis vazaria para fora dela }
+    EstadoDC := SaveDC(Cv.Handle);
+    IntersectClipRect(Cv.Handle, ARect.Left, ARect.Top, ARect.Right,
+      ARect.Bottom);
     try
       if Primeira and Ultima then
         Cv.RoundRect(ARect.Left + 3, ARect.Top + 2, ARect.Right - 3,
@@ -359,7 +363,10 @@ begin
       else
         Cv.FillRect(ARect.Left, ARect.Top + 2, ARect.Right, ARect.Bottom - 2);
     finally
-      Cv.Clipping := False;
+      RestoreDC(Cv.Handle, EstadoDC);
+      { o canvas precisa recriar pincel e caneta depois do RestoreDC }
+      Cv.Brush.Color := clNone;
+      Cv.Pen.Color := clNone;
     end;
   end;
 

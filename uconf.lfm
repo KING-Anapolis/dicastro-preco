@@ -1,11 +1,11 @@
 object frmConf: TfrmConf
   Left = 200
-  Height = 240
+  Height = 440
   Top = 100
   Width = 320
   BorderStyle = bsNone
   Caption = 'frmConf'
-  ClientHeight = 240
+  ClientHeight = 440
   ClientWidth = 320
   Color = 13001728
   OnCreate = FormCreate
@@ -13,12 +13,12 @@ object frmConf: TfrmConf
   Position = poScreenCenter
   object Panel1: TPanel
     Left = 0
-    Height = 240
+    Height = 440
     Top = 0
     Width = 320
     Align = alClient
     BevelOuter = bvNone
-    ClientHeight = 240
+    ClientHeight = 440
     ClientWidth = 320
     Color = clWhite
     ParentBackground = False
@@ -129,7 +129,7 @@ object frmConf: TfrmConf
       Cursor = crHandPoint
       Left = 192
       Height = 34
-      Top = 200
+      Top = 400
       Width = 121
       Caption = 'SALVAR (F12)'
       Color = 13001728

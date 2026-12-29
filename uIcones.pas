@@ -15,7 +15,8 @@ uses
   Windows, Classes, SysUtils, Types, Graphics, Controls, ExtCtrls;
 
 type
-  TIcone = (icHome, icCarrinho, icEngrenagem, icFiltro, icLimpar, icPdf, icExcel);
+  TIcone = (icHome, icCarrinho, icEngrenagem, icFiltro, icLimpar, icPdf, icExcel,
+    icPercentual, icAjuda);
 
 function CriarIcone(AIcone: TIcone; ALargura, AAltura: Integer;
   ACorGlifo, ACorChip, ACorBase: TColor): TBitmap;
@@ -124,6 +125,28 @@ begin
         C.Pen.EndCap := pecRound;
         Linha(36, 36, 92, 92, 14);
         Linha(92, 36, 36, 92, 14);
+      end;
+    icPercentual:
+      begin
+        C.Pen.EndCap := pecRound;
+        Linha(96, 30, 32, 98, 12);
+        C.Pen.Width := 1;
+        C.Ellipse(Round(18 * u), Round(18 * u), Round(58 * u), Round(58 * u));
+        C.Ellipse(Round(70 * u), Round(70 * u), Round(110 * u), Round(110 * u));
+        C.Brush.Color := AChip;
+        C.Pen.Color := AChip;
+        C.Ellipse(Round(31 * u), Round(31 * u), Round(45 * u), Round(45 * u));
+        C.Ellipse(Round(83 * u), Round(83 * u), Round(97 * u), Round(97 * u));
+      end;
+    icAjuda:
+      begin
+        C.Font.Name := 'Segoe UI';
+        C.Font.Style := [fsBold];
+        C.Font.Color := AGlifo;
+        C.Font.Height := -Round(128 * u);
+        C.Brush.Style := bsClear;
+        C.TextOut(Round(64 * u) - C.TextWidth('?') div 2,
+          Round(64 * u) - C.TextHeight('?') div 2, '?');
       end;
     icPdf, icExcel:
       begin

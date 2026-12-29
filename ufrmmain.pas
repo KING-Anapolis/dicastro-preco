@@ -9,7 +9,7 @@ uses
   Classes, SysUtils, DB, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
   DBGrids, Grids, DBCtrls, ColorSpeedButton, DBGridsEh, DBCtrlsEh, PrnDbgeh,
   uDm, dxDBGridController, RxDBGrid, Variants, LCLType, ComCtrls, uFrmCadastro,
-  uFuncoes, PrintersDlgs, DateTimePicker, DateUtils, Math, uConf, ZDataset,
+  uFuncoes, PrintersDlgs, DateTimePicker, DateUtils, Math, uConf, uTipoProduto, ZDataset,
   ZAbstractRODataset, Types, BufDataset, Menus, IniFiles, uTema, uIcones,
   uGrades;
 
@@ -146,6 +146,7 @@ type
     FTamanhoFonte: Integer;
     FLinhasHistorico: Integer;
     FMostrarInativos: Boolean;
+    FTiposProduto: String;
     FPeriodoSugestao: String;
     FFiltrosSugestao: String;
     FProdutosCompra: TBufDataset;
@@ -157,6 +158,23 @@ type
     FProdutoPendente: Integer;
     FCardFiltros: TPaintBox;
     FDicaSugestao: TLabel;
+    FAvisoConexao: TPanel;
+    FTelaReajuste: TForm;
+    FIconeReajuste: TImage;
+    FIconeAjuda: TImage;
+    procedure CriarAtalhosTitulo;
+    procedure ReajusteTituloClick(Sender: TObject);
+    procedure AtalhosTituloClick(Sender: TObject);
+    procedure AbrirReajuste;
+    procedure ReajusteAtualizado(Sender: TObject);
+    procedure EditarProduto(AID: Integer);
+    procedure AbrirGrafico(AProduto: Integer; const ADescricao: String);
+    procedure GraficoDoProdutoAtual;
+    procedure MenuGraficoClick(Sender: TObject);
+    procedure MenuReajusteEditarClick(Sender: TObject);
+    procedure MenuReajusteGraficoClick(Sender: TObject);
+    procedure MostrarAvisoConexao(const AAviso: String);
+    procedure RestaurarAposReconexao;
     procedure LerPreferencias;
     procedure AplicarPreferencias;
 
@@ -172,6 +190,7 @@ type
     procedure GradeMontarMenu(AGrade: TCustomDBGrid; AMenu: TPopupMenu);
 
     procedure AbrirDataSet(ADataSet: TDataSet);
+    procedure CarregarTudo(ADataSet: TDataSet);
     procedure ConfigurarFiltroStatus;
     procedure AtualizarProdutos;
     procedure AtualizarSugestaoCompras;
@@ -229,7 +248,7 @@ implementation
 
 {$R *.lfm}
 
-uses uComprasExport;
+uses uComprasExport, uConexao, uReajuste, uGraficoProduto, uAtalhos;
 
 type
   TGradeMouse = class(TCustomDBGrid);
@@ -257,11 +276,97 @@ begin
 
   if not ADataSet.Active then
     ADataSet.Open;
+  CarregarTudo(ADataSet);
+end;
+
+{ A Zeos busca as linhas sob demanda. Trazendo tudo logo após abrir, rolar a
+  grade não depende mais da rede. }
+procedure Tfrm_p.CarregarTudo(ADataSet: TDataSet);
+begin
+  if ADataSet.Active and (ADataSet is TZAbstractRODataset) then
+    TZAbstractRODataset(ADataSet).FetchAll;
+end;
+
+{ Faixa no rodapé enquanto não há conexão. }
+procedure Tfrm_p.MostrarAvisoConexao(const AAviso: String);
+begin
+  if not Assigned(FAvisoConexao) then
+  begin
+    if AAviso = '' then Exit;
+    FAvisoConexao := TPanel.Create(Self);
+    FAvisoConexao.Parent := Self;
+    FAvisoConexao.Align := alBottom;
+    FAvisoConexao.Height := Scale96ToForm(28);
+    FAvisoConexao.BevelOuter := bvNone;
+    FAvisoConexao.ParentColor := False;
+    FAvisoConexao.ParentFont := False;
+    FAvisoConexao.Color := $002828C6;  { vermelho }
+    FAvisoConexao.Font.Color := clWhite;
+    FAvisoConexao.Font.Style := [fsBold];
+  end;
+  FAvisoConexao.Caption := AAviso;
+  FAvisoConexao.Visible := AAviso <> '';
+  FAvisoConexao.BringToFront;
+  Update;
+end;
+
+{ A queda fecha todas as consultas: reabre e volta ao mesmo produto. }
+procedure Tfrm_p.RestaurarAposReconexao;
+var
+  I, Produto: Integer;
+  Tela: TCustomForm;
+  FechouTela: Boolean;
+begin
+  { telas de edição abertas perderam os dados junto com a conexão }
+  FechouTela := False;
+  for I := 0 to Screen.CustomFormCount - 1 do
+  begin
+    Tela := Screen.CustomForms[I];
+    if (Tela <> Self) and (fsModal in Tela.FormState) and
+       ((Tela.ClassNameIs('TfrmCadastro')) or (Tela.ClassNameIs('TfrmGrupo')) or
+        (Tela.ClassNameIs('TfrmSubGrupo')) or (Tela.ClassNameIs('TfrmMarca')) or
+        (Tela.ClassNameIs('TfrmSetor'))) then
+    begin
+      Tela.ModalResult := mrCancel;
+      FechouTela := True;
+    end;
+  end;
+
+  Produto := FUltimoProduto;
+  ConfigurarFiltroStatus;
+  uDm.data.qryProdutos.DisableControls;
+  try
+    AbrirDataSet(uDm.data.qryProdutos);
+    if Produto > 0 then
+      uDm.data.qryProdutos.Locate('PRD_ID', Produto, []);
+  finally
+    uDm.data.qryProdutos.EnableControls;
+  end;
+  AbrirDataSet(uDm.data.qryGrupo);
+  AbrirDataSet(uDm.data.qrySubGrupo);
+  AbrirDataSet(uDm.data.qryMarca);
+  AbrirDataSet(uDm.data.qrySetor);
+  AbrirDataSet(uDm.data.qryFornecedor);
+
+  FUltimoProdutoCompras := -1;
+  FUltimoProdutoVendas := -1;
+  AtualizarHistoricoAtual;
+  tmrAtualizacao.Enabled := True;
+  if Assigned(FTelaReajuste) and FTelaReajuste.Visible then
+    TfrmReajuste(FTelaReajuste).Atualizar;
+
+  if FechouTela then
+    MessageDlg('Conexão restabelecida',
+      'A conexão caiu enquanto uma tela de edição estava aberta e ela foi fechada.' +
+      LineEnding + LineEnding +
+      'Abra o registro novamente e confira se as alterações foram gravadas.',
+      mtWarning, [mbOK], 0);
 end;
 
 
 procedure Tfrm_p.ConfigurarFiltroStatus;
 begin
+  AplicarFiltroTipo(uDm.data.qryProdutos.SQL, 'WHERE ');
   if FMostrarInativos then
     uDm.data.qryProdutos.ParamByName('STATUS').AsString := 'T'
   else
@@ -324,16 +429,19 @@ var
   DS: TDataSet;
 begin
   if FInicializando or FAtualizandoSugestao then Exit;
+  { na sugestão, a grade mostra o dataset em memória, não a consulta }
   if pgcSystem.ActivePage = TabSheet2 then
-    DS := qryProdutosComprar
+    DS := FProdutosCompra
   else
     DS := uDm.data.qryProdutos;
 
-  if not DS.Active or DS.IsEmpty or (DS.State <> dsBrowse) then
+  if not Assigned(DS) or not DS.Active or DS.IsEmpty then
   begin
     CarregarVendasProduto(0);
     Exit;
   end;
+  { durante a digitação da quantidade o histórico permanece na tela }
+  if DS.State <> dsBrowse then Exit;
   CarregarVendasProduto(DS.FieldByName('PRD_ID').AsInteger, AForcar);
 end;
 
@@ -387,7 +495,9 @@ begin
   else if AGrade = dbgProdutos then
     AutoSizeSBGrid(dbgProdutos)
   else
-    AutoSizeGradePagina2(AGrade as TDBGrid);
+    { conversão direta: TDBGrid aqui é a classe estendida do controle de
+      filtros, e as grades criadas em outras units são a TDBGrid padrão }
+    AutoSizeGradePagina2(TDBGrid(AGrade));
 end;
 
 { Linha de contexto impressa abaixo do título da listagem. }
@@ -396,7 +506,9 @@ var
   Produto: String;
 begin
   Result := '';
-  if (AGrade = dbgProdCompra) or (AGrade = dbgPedidoAtual) then
+  if Assigned(FTelaReajuste) and (AGrade = TfrmReajuste(FTelaReajuste).Grade) then
+    Result := TfrmReajuste(FTelaReajuste).Subtitulo
+  else if (AGrade = dbgProdCompra) or (AGrade = dbgPedidoAtual) then
   begin
     if FPeriodoSugestao <> '' then
       Result := 'Período: ' + FPeriodoSugestao;
@@ -407,7 +519,12 @@ begin
           (AGrade = dbgProdVendas) then
   begin
     if pgcSystem.ActivePage = TabSheet2 then
-      Produto := qryProdutosComprarPRD_DESCRICAO.AsString
+    begin
+      if Assigned(FProdutosCompra) and FProdutosCompra.Active then
+        Produto := FProdutosCompra.FieldByName('PRD_DESCRICAO').AsString
+      else
+        Produto := '';
+    end
     else if uDm.data.qryProdutos.Active then
       Produto := uDm.data.qryProdutos.FieldByName('PRD_DESCRICAO').AsString
     else
@@ -421,6 +538,8 @@ begin
       Result := 'Inclui produtos inativos'
     else
       Result := 'Somente produtos ativos';
+    if FTiposProduto <> '' then
+      Result := Result + '  Tipos: ' + NomesDosTipos(FTiposProduto);
   end;
 end;
 
@@ -428,7 +547,24 @@ end;
 procedure Tfrm_p.GradeMontarMenu(AGrade: TCustomDBGrid; AMenu: TPopupMenu);
 var
   Item: TMenuItem;
+
+  procedure Acrescentar(const ATexto: String; AClique: TNotifyEvent);
+  begin
+    Item := TMenuItem.Create(AMenu);
+    Item.Caption := ATexto;
+    Item.OnClick := AClique;
+    AMenu.Items.Add(Item);
+  end;
+
 begin
+  if Assigned(FTelaReajuste) and (AGrade = TfrmReajuste(FTelaReajuste).Grade) then
+  begin
+    Acrescentar('Abrir cadastro', @MenuReajusteEditarClick);
+    Acrescentar('Gráfico de custo e preço', @MenuReajusteGraficoClick);
+    Exit;
+  end;
+  if (AGrade = dbgProdutos) or (AGrade = dbgProdCompra) then
+    Acrescentar('Gráfico de custo e preço (Ctrl+G)', @MenuGraficoClick);
   if AGrade <> dbgProdCompra then Exit;
   if Assigned(FProdutosCompra) and FProdutosCompra.Active and
      not FProdutosCompra.IsEmpty and
@@ -511,26 +647,33 @@ begin
   if FLinhasHistorico < 1 then FLinhasHistorico := 1;
 
   FMostrarInativos :=
-    PLerINI('DICASTRO', 'MOSTRAR_INATIVOS', '0') = '1';
+    PLerINI('DICASTRO', 'MOSTRAR_INATIVOS', '0') <> '0';
+  FTiposProduto := TiposEscolhidos;
 end;
 
 procedure Tfrm_p.AplicarPreferencias;
 var
   FonteAnterior, LinhasAnteriores: Integer;
   InativosAnteriores: Boolean;
+  TiposAnteriores: String;
 begin
   FonteAnterior := FTamanhoFonte;
   LinhasAnteriores := FLinhasHistorico;
   InativosAnteriores := FMostrarInativos;
+  TiposAnteriores := FTiposProduto;
   LerPreferencias;
 
   if FonteAnterior <> FTamanhoFonte then
     AplicarTamanhoFonte;
 
-  if InativosAnteriores <> FMostrarInativos then
+  if (InativosAnteriores <> FMostrarInativos) or
+     (TiposAnteriores <> FTiposProduto) then
     AtualizarProdutos
   else if LinhasAnteriores <> FLinhasHistorico then
     AplicarQuantidadeHistorico;
+
+  if (TiposAnteriores <> FTiposProduto) and qryProdutosComprar.Active then
+    AtualizarSugestaoCompras;
 end;
 
 procedure Tfrm_p.AplicarTamanhoFonte;
@@ -716,6 +859,10 @@ begin
       if W > AMaxWidth then
         W := AMaxWidth;
 
+      if (AGrid.Columns[I].FieldName = 'PRD_DESCRICAO') and
+         (W < Scale96ToForm(300)) then
+        W := Scale96ToForm(300);
+
       AGrid.Columns[I].Width := W;
     end;
 
@@ -784,7 +931,7 @@ begin
       W :=
         AGrid.Canvas.TextWidth(
           AGrid.Columns[I].Title.Caption
-        ) + 24;
+        ) + 40;  { folga + botão de filtro }
 
       if not DS.IsEmpty then
       begin
@@ -979,6 +1126,8 @@ end;
 procedure Tfrm_p.FormShow(Sender: TObject);
 begin
   FInicializando := True;
+  Conexao.AoMudarEstado := @MostrarAvisoConexao;
+  Conexao.AoReconectar := @RestaurarAposReconexao;
   InicializarProdutosCompra;
   ModernizarInterface;
   if not Assigned(FGrades) then
@@ -1095,6 +1244,7 @@ begin
   FProdutosCompra.FieldDefs.Add('PMAR_DESCRICAO', ftString, 100);
   FProdutosCompra.FieldDefs.Add('VENDIDO', ftFloat);
   FProdutosCompra.FieldDefs.Add('ESTOQUE', ftFloat);
+  FProdutosCompra.FieldDefs.Add('COBERTURA', ftFloat);
   FProdutosCompra.FieldDefs.Add('SUGERIDO', ftFloat);
   FProdutosCompra.FieldDefs.Add('COMPRAR', ftFloat);
   FProdutosCompra.CreateDataset;
@@ -1104,6 +1254,8 @@ begin
   FProdutosCompra.FieldByName('VENDIDO').DisplayLabel := 'Vendido';
   FProdutosCompra.FieldByName('ESTOQUE').DisplayLabel := 'Estoque';
   FProdutosCompra.FieldByName('PRD_ID').DisplayLabel := 'ID';
+  FProdutosCompra.FieldByName('COBERTURA').DisplayLabel := 'Dias estoque';
+  (FProdutosCompra.FieldByName('COBERTURA') as TNumericField).DisplayFormat := '0';
   FProdutosCompra.FieldByName('PRD_DESCRICAO').DisplayLabel := 'Descrição';
   FProdutosCompra.FieldByName('PMAR_DESCRICAO').DisplayLabel := 'Marca';
   (FProdutosCompra.FieldByName('VENDIDO') as TNumericField).DisplayFormat :=
@@ -1117,16 +1269,17 @@ begin
   FProdutosCompra.AfterPost := @ProdutosCompraAfterPost;
   dsSugestaoCompras.DataSet := FProdutosCompra;
   dbgProdCompra.Columns.Clear;
-  for I := 0 to 5 do
+  for I := 0 to 6 do
   begin
     Coluna := dbgProdCompra.Columns.Add;
     case I of
       0: Coluna.FieldName := 'VENDIDO';
       1: Coluna.FieldName := 'ESTOQUE';
-      2: Coluna.FieldName := 'COMPRAR';
-      3: Coluna.FieldName := 'PRD_ID';
-      4: Coluna.FieldName := 'PRD_DESCRICAO';
-      5: Coluna.FieldName := 'PMAR_DESCRICAO';
+      2: Coluna.FieldName := 'COBERTURA';
+      3: Coluna.FieldName := 'COMPRAR';
+      4: Coluna.FieldName := 'PRD_ID';
+      5: Coluna.FieldName := 'PRD_DESCRICAO';
+      6: Coluna.FieldName := 'PMAR_DESCRICAO';
     end;
     Coluna.Title.Caption := FProdutosCompra.FieldByName(Coluna.FieldName).DisplayLabel;
     Coluna.ReadOnly := not SameText(Coluna.FieldName, 'COMPRAR');
@@ -1372,6 +1525,8 @@ procedure Tfrm_p.FormClose(
 );
 begin
   tmrAtualizacao.Enabled := False;
+  Conexao.AoMudarEstado := nil;
+  Conexao.AoReconectar := nil;
 
   {
     Centraliza a persistência no fechamento real do formulário.
@@ -1572,6 +1727,7 @@ var
   Chave: String;
   ValorManual: Double;
   IndiceAlteracao: Integer;
+  DiasPeriodo: Integer;
 begin
   if FInicializando or FAtualizandoSugestao then Exit;
   if (DateTimePicker1.Date <= 0) or (DateTimePicker2.Date <= 0) then
@@ -1586,6 +1742,13 @@ begin
     Exit;
   end;
 
+  if not Conexao.Garantir then Exit;
+
+  { dias já decorridos do período: base do ritmo de venda }
+  DiasPeriodo := Trunc(Min(DateTimePicker2.Date, Date)) -
+    Trunc(DateTimePicker1.Date) + 1;
+  if DiasPeriodo < 1 then DiasPeriodo := 1;
+
   ProdutoAtual := 0;
   if FProdutosCompra.Active and not FProdutosCompra.IsEmpty then
     ProdutoAtual := FProdutosCompra.FieldByName('PRD_ID').AsInteger;
@@ -1595,6 +1758,7 @@ begin
   qryProdutosComprar.DisableControls;
   try
     qryProdutosComprar.Close;
+    AplicarFiltroTipo(qryProdutosComprar.SQL, '    ');
     qryProdutosComprar.ParamByName('DT_INICIAL').AsDate := DateTimePicker1.Date;
     qryProdutosComprar.ParamByName('DT_FINAL').AsDate := DateTimePicker2.Date;
 
@@ -1616,6 +1780,7 @@ begin
       Ord(ckProdutos0.Checked);
 
     qryProdutosComprar.Open;
+    CarregarTudo(qryProdutosComprar);
     InicializarProdutosCompra;
     FProdutosCompra.DisableControls;
     try
@@ -1643,6 +1808,11 @@ begin
           qryProdutosComprar.FieldByName('ESTOQUE').AsFloat;
         if Abs(FProdutosCompra.FieldByName('ESTOQUE').AsFloat) < 0.0000005 then
           FProdutosCompra.FieldByName('ESTOQUE').AsFloat := 0;
+        { dias que o estoque dura; em branco quando não houve venda }
+        if FProdutosCompra.FieldByName('VENDIDO').AsFloat > 0 then
+          FProdutosCompra.FieldByName('COBERTURA').AsFloat :=
+            Max(0, FProdutosCompra.FieldByName('ESTOQUE').AsFloat) /
+            (FProdutosCompra.FieldByName('VENDIDO').AsFloat / DiasPeriodo);
         FProdutosCompra.FieldByName('SUGERIDO').AsFloat :=
           qryProdutosComprar.FieldByName('COMPRAR').AsFloat;
         if Abs(FProdutosCompra.FieldByName('SUGERIDO').AsFloat) < 0.0000005 then
@@ -1666,8 +1836,9 @@ begin
     finally
       FProdutosCompra.EnableControls;
     end;
-    if (ProdutoAtual > 0) and not FProdutosCompra.IsEmpty then
-      FProdutosCompra.Locate('PRD_ID', ProdutoAtual, []);
+    if (ProdutoAtual = 0) or
+       not FProdutosCompra.Locate('PRD_ID', ProdutoAtual, []) then
+      FProdutosCompra.First;
 
     FPeriodoSugestao := FormatDateTime('dd/mm/yyyy', DateTimePicker1.Date) +
       ' a ' + FormatDateTime('dd/mm/yyyy', DateTimePicker2.Date);
@@ -1685,6 +1856,9 @@ begin
     if not qryProdutosComprar.ParamByName('FOR').IsNull then
       FFiltrosSugestao := FFiltrosSugestao + '  Fornecedor: ' +
         dbFornecedorCompra.Text;
+    if FTiposProduto <> '' then
+      FFiltrosSugestao := FFiltrosSugestao + '  Tipos: ' +
+        NomesDosTipos(FTiposProduto);
   finally
     qryProdutosComprar.EnableControls;
     FAtualizandoSugestao := False;
@@ -1881,6 +2055,8 @@ procedure Tfrm_p.AtualizarProdutos;
 var
   ProdutoAtual: Integer;
 begin
+  if not Conexao.Garantir then Exit;
+
   ProdutoAtual := 0;
 
   if uDm.data.qryProdutos.Active and
@@ -1895,6 +2071,7 @@ begin
     ConfigurarFiltroStatus;
 
     uDm.data.qryProdutos.Open;
+    CarregarTudo(uDm.data.qryProdutos);
 
     if ProdutoAtual > 0 then
       uDm.data.qryProdutos.Locate(
@@ -1951,6 +2128,27 @@ begin
   begin
     RemoverProdutoPedidoAtual;
     Key := 0;
+    Exit;
+  end;
+
+  if (Key = VK_F1) and (Shift = []) then
+  begin
+    Key := 0;
+    MostrarAtalhos;
+    Exit;
+  end;
+
+  if (Key = Ord('R')) and (ssCtrl in Shift) then
+  begin
+    Key := 0;
+    AbrirReajuste;
+    Exit;
+  end;
+
+  if (Key = Ord('G')) and (ssCtrl in Shift) then
+  begin
+    Key := 0;
+    GraficoDoProdutoAtual;
     Exit;
   end;
 
@@ -2159,6 +2357,8 @@ begin
   EstilizarIcone(bCompra, icCarrinho, clWhite, AZUL_TITULO, HoverTitulo, AZUL_TITULO);
   EstilizarIcone(bCompra1, icEngrenagem, clWhite, AZUL_TITULO, HoverTitulo, AZUL_TITULO);
 
+  CriarAtalhosTitulo;
+
   { colunas ocupam toda a largura; a descrição/fornecedor/cliente absorve a sobra }
   PreencherColunas(dbgProdutos, 'PRD_DESCRICAO');
   PreencherColunas(dbgCompras, 'FORNECEDOR');
@@ -2226,6 +2426,109 @@ begin
     RGBToColor(21, 128, 61), Paleta.Superficie);
 end;
 
+{ Acessos às telas novas, no mesmo formato dos ícones da barra de título. }
+procedure Tfrm_p.CriarAtalhosTitulo;
+
+  function Criar(AReferencia: Integer; const ADica: String;
+    AClique: TNotifyEvent): TImage;
+  begin
+    Result := TImage.Create(Self);
+    Result.Parent := pnl_titulo;
+    Result.SetBounds(bCompra1.Left + AReferencia * (bCompra1.Left - bCompra.Left),
+      bCompra1.Top, bCompra1.Width, bCompra1.Height);
+    Result.Cursor := crHandPoint;
+    Result.Hint := ADica;
+    Result.ShowHint := True;
+    Result.OnClick := AClique;
+  end;
+
+var
+  Faixa, Hover: TColor;
+begin
+  if not Assigned(FIconeReajuste) then
+  begin
+    FIconeReajuste := Criar(1, 'Alerta de reajuste de preços (Ctrl+R)',
+      @ReajusteTituloClick);
+    FIconeAjuda := Criar(2, 'Atalhos do sistema (F1)', @AtalhosTituloClick);
+  end;
+  Faixa := pnl_titulo.Color;
+  Hover := MisturarCor(Faixa, clWhite, 22);
+  EstilizarIcone(FIconeReajuste, icPercentual, clWhite, Faixa, Hover, Faixa);
+  EstilizarIcone(FIconeAjuda, icAjuda, clWhite, Faixa, Hover, Faixa);
+end;
+
+procedure Tfrm_p.ReajusteTituloClick(Sender: TObject);
+begin
+  AbrirReajuste;
+end;
+
+procedure Tfrm_p.AtalhosTituloClick(Sender: TObject);
+begin
+  MostrarAtalhos;
+end;
+
+procedure Tfrm_p.AbrirReajuste;
+var
+  Tela: TfrmReajuste;
+begin
+  if not Conexao.Garantir then Exit;
+  if not Assigned(FTelaReajuste) then
+  begin
+    Tela := TfrmReajuste.Create(Self);
+    Tela.OnEditar := @EditarProduto;
+    Tela.OnGrafico := @AbrirGrafico;
+    Tela.OnAtualizado := @ReajusteAtualizado;
+    FTelaReajuste := Tela;
+    FGrades.Registrar(Tela.Grade, 'Alerta de reajuste', ['PRD_DESCRICAO']);
+  end;
+  FTelaReajuste.ShowModal;
+end;
+
+procedure Tfrm_p.ReajusteAtualizado(Sender: TObject);
+begin
+  AjustarGrade(TfrmReajuste(Sender).Grade);
+end;
+
+procedure Tfrm_p.AbrirGrafico(AProduto: Integer; const ADescricao: String);
+var
+  Tela: TfrmGraficoProduto;
+begin
+  Tela := TfrmGraficoProduto.Create(nil);
+  try
+    Tela.Mostrar(AProduto, ADescricao);
+  finally
+    Tela.Free;
+  end;
+end;
+
+procedure Tfrm_p.GraficoDoProdutoAtual;
+var
+  DS: TDataSet;
+begin
+  if pgcSystem.ActivePage = TabSheet2 then
+    DS := FProdutosCompra
+  else
+    DS := uDm.data.qryProdutos;
+  if not Assigned(DS) or not DS.Active or DS.IsEmpty then Exit;
+  AbrirGrafico(DS.FieldByName('PRD_ID').AsInteger,
+    DS.FieldByName('PRD_DESCRICAO').AsString);
+end;
+
+procedure Tfrm_p.MenuGraficoClick(Sender: TObject);
+begin
+  GraficoDoProdutoAtual;
+end;
+
+procedure Tfrm_p.MenuReajusteEditarClick(Sender: TObject);
+begin
+  TfrmReajuste(FTelaReajuste).EditarAtual;
+end;
+
+procedure Tfrm_p.MenuReajusteGraficoClick(Sender: TObject);
+begin
+  TfrmReajuste(FTelaReajuste).GraficoAtual;
+end;
+
 procedure Tfrm_p.bCompraClick(Sender: TObject);
 begin
   if pgcSystem.PageCount > 1 then
@@ -2277,12 +2580,31 @@ begin
   if not Application.Active then
     Exit;
 
+  if Conexao.Recuperando then
+    Exit;
+
   { Evita reentrada do timer enquanto as consultas estão sendo executadas. }
   tmrAtualizacao.Enabled := False;
   try
     { No automático atualizamos apenas os históricos.
       Ctrl+A e alteração da preferência de inativos fazem atualização completa. }
-    AtualizarHistoricoAtual;
+    if not uDm.data.zCon.Connected then
+      Conexao.ReconectarSilencioso
+    else
+      try
+        AtualizarHistoricoAtual;
+      except
+        on E: Exception do
+        begin
+          GravaLog('Falha na atualização automática: ' + E.Message, 'ERRO');
+          { queda: reconecta sem interromper o usuário; outros erros seguem
+            para o tratamento global }
+          if EhConexaoPerdida(E) or not Conexao.Ativa then
+            Conexao.ReconectarSilencioso
+          else
+            raise;
+        end;
+      end;
   finally
     tmrAtualizacao.Enabled := True;
   end;
@@ -2299,18 +2621,20 @@ end;
 
 procedure Tfrm_p.dbgProdutosDblClick(Sender: TObject);
 begin
-  if not dsProdutos.DataSet.Active then
+  if not dsProdutos.DataSet.Active or dsProdutos.DataSet.IsEmpty then
     Exit;
+  EditarProduto(dsProdutos.DataSet.FieldByName('PRD_ID').AsInteger);
+end;
 
-  if dsProdutos.DataSet.IsEmpty then
+{ Abre o cadastro respeitando o bloqueio de registro do ERP. }
+procedure Tfrm_p.EditarProduto(AID: Integer);
+begin
+  if not Conexao.Garantir then
     Exit;
 
   data.qryRegistro.Close;
 
-  data.qryRegistro.ParamByName('ID').AsInteger :=
-    dsProdutos.DataSet
-      .FieldByName('PRD_ID')
-      .AsInteger;
+  data.qryRegistro.ParamByName('ID').AsInteger := AID;
 
   data.qryRegistro.Open;
 
@@ -2350,35 +2674,21 @@ begin
     Registra o bloqueio antes de abrir o cadastro.
   }
 
-  data.RegistrarUsoProduto(
-    dsProdutos.DataSet
-      .FieldByName('PRD_ID')
-      .AsInteger
-  );
+  data.RegistrarUsoProduto(AID);
 
-  frmCadastro := TfrmCadastro.Create(nil);
-
+  frmCadastro := nil;
   try
+    frmCadastro := TfrmCadastro.Create(nil);
+    frmCadastro.CarregaProduto(AID);
 
-    frmCadastro.CarregaProduto(
-      dsProdutos.DataSet
-        .FieldByName('PRD_ID')
-        .AsInteger
-    );
-
-    if frmCadastro.ShowModal = mrOk then
+    if (frmCadastro.ShowModal = mrOk) and dsProdutos.DataSet.Active then
+    begin
       dsProdutos.DataSet.Refresh;
-
+      CarregarTudo(dsProdutos.DataSet);
+    end;
   finally
-
     frmCadastro.Free;
-
-    data.RemoverUsoProduto(
-      dsProdutos.DataSet
-        .FieldByName('PRD_ID')
-        .AsInteger
-    );
-
+    data.LiberarUsoProduto(AID);
   end;
 end;
 
@@ -2439,7 +2749,7 @@ procedure Tfrm_p.dbgProdCompraDrawColumnCell(Sender: TObject;
   State: TGridDrawState);
 var
   LinhaComCompra: Boolean;
-  Fundo: TColor;
+  Fundo, Cor: TColor;
 begin
   if not Assigned(Column) or not Assigned(Column.Field) or
      not Assigned(Column.Field.DataSet) or
@@ -2463,6 +2773,20 @@ begin
   end
   else
     Fundo := clDefault;
+
+  { estoque que acaba em menos de 7 dias em vermelho; menos de 15, laranja }
+  if SameText(Column.FieldName, 'COBERTURA') and not Column.Field.IsNull and
+     (Column.Field.AsFloat < 15) then
+  begin
+    if Column.Field.AsFloat < 7 then
+      Cor := Paleta.Alerta
+    else if TemaEscuro then
+      Cor := RGBToColor(253, 186, 116)
+    else
+      Cor := RGBToColor(180, 83, 9);
+    PintarCelulaModerna(dbgProdCompra, Rect, Column, State, Cor, [fsBold]);
+    Exit;
+  end;
 
   if LinhaComCompra then
     PintarCelulaModerna(dbgProdCompra, Rect, Column, State,

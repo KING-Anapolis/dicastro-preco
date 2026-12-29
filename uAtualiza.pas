@@ -27,7 +27,7 @@ unit uAtualiza;
 interface
 
 const
-  APP_VERSAO = '3.0.6';
+  APP_VERSAO = '3.0.7';
   REPO_PADRAO = 'KING-Anapolis/dicastro-preco';
 
 var
@@ -741,7 +741,16 @@ end;
 function NovidadesDaVersao: string;
 begin
   Result :=
-    'Histórico de vendas mostra o custo da data da venda e calcula o markup sobre ele';
+    'Reconexão automática quando a conexão com o servidor cai' + LineEnding +
+    'Alerta de reajuste de preços (Ctrl+R)' + LineEnding +
+    'Preço sugerido pelo markup digitado no cadastro' + LineEnding +
+    'Dias de cobertura do estoque na sugestão de compra' + LineEnding +
+    'Gráfico de custo e preço do produto (Ctrl+G)' + LineEnding +
+    'Tela de atalhos (F1)' + LineEnding +
+    'Referência na lista de produtos e custo por unidade no cadastro' + LineEnding +
+    'Escolha dos tipos de produto exibidos, nas configurações' + LineEnding +
+    'Correção da opção "Mostrar os inativos"' + LineEnding +
+    'Correções no cadastro e no histórico da sugestão de compra';
 end;
 
 var

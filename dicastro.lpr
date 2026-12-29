@@ -13,7 +13,7 @@ uses
   SysUtils, Forms, u_frm_login_teste, zcomponent, uDm, uFuncoes, uVar, uFrmMain, rxnew,
   uFrmCadastro, uGrupoEdit, uMarcaEdit, uSetorEdit, uSubGrupoEdit,
   printer4lazarus, datetimectrls, uConf, uTema, uIcones, uDarkStyleParams,
-  uMetaDarkStyle, uDarkStyleSchemes, uAtualiza, uInstancia, uLembrarLogin
+  uMetaDarkStyle, uDarkStyleSchemes, uAtualiza, uInstancia, uLembrarLogin, uConexao
   { you can add units after this };
 
 {$R *.res}
@@ -34,6 +34,7 @@ begin
     { claro: Windows nativo puro (sem o componente de dark mode) }
     PreferredAppMode := pamForceLight;
   Application.Initialize;
+  Conexao.Instalar;
   InstalarTema;
   Application.CreateForm(Tdata, data);
   IniciarAtualizacaoAutomatica;

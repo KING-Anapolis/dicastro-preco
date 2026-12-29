@@ -188,6 +188,36 @@
         <IsPartOfProject Value="True"/>
         <UnitName Value="uLembrarLogin"/>
       </Unit>
+      <Unit>
+        <Filename Value="uconexao.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uConexao"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ureajuste.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uReajuste"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ugraficoproduto.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uGraficoProduto"/>
+      </Unit>
+      <Unit>
+        <Filename Value="uatalhos.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uAtalhos"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ujanela.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uJanela"/>
+      </Unit>
+      <Unit>
+        <Filename Value="utipoproduto.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uTipoProduto"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>

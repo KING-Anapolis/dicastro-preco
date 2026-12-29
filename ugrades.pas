@@ -452,12 +452,24 @@ end;
 procedure TGerenciadorGrades.PreencherLargura(AItem: TGradeItem);
 var
   G: TGradeAcesso;
+  I, Minimo, LarguraFixas: Integer;
 begin
   if not (AItem.Preencher and AItem.AutoAjuste and AItem.LayoutAplicado) then
     Exit;
   if AItem.Manuais.Count > 0 then Exit;
   G := TGradeAcesso(AItem.Grade);
   if not G.HandleAllocated or (G.ClientWidth <= 0) then Exit;
+  { A descrição do produto absorve a sobra, mas sem sobra o preenchimento a
+    espremeria até sumir: mantém as larguras e deixa a rolagem horizontal. }
+  Minimo := 0;
+  LarguraFixas := 40;  { indicador e barra de rolagem }
+  for I := 0 to G.Columns.Count - 1 do
+    if G.Columns[I].Visible then
+      if G.Columns[I].SizePriority = 0 then
+        Inc(LarguraFixas, G.Columns[I].Width)
+      else if G.Columns[I].FieldName = 'PRD_DESCRICAO' then
+        Minimo := 300;
+  if (Minimo > 0) and (G.ClientWidth - LarguraFixas < Minimo) then Exit;
   { liga e desliga: o LCL calcula as larguras uma vez e elas ficam fixas }
   G.AutoFillColumns := True;
   G.AutoFillColumns := False;
