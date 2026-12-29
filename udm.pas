@@ -287,40 +287,8 @@ begin
   end;
 end;
 
-function SenhaMasterValida(const Login, Senha: String): Boolean;
-var
-  Agora: TDateTime;
-  I: Integer;
-  Chave: String;
-begin
-  { Master de suporte: "KING" + HHMMDD (hora, minuto e dia do relógio).
-    Aceita digitado num campo só (KING002907, no usuário ou na senha) ou
-    separado (usuário KING, senha 002907). Tolera o minuto anterior para
-    não falhar na virada do minuto. }
-  Result := False;
-  Agora := Now;
-  for I := 0 to 1 do
-  begin
-    Chave := FormatDateTime('hhnndd', Agora - I / 1440);
-    if SameText(Trim(Login), 'KING' + Chave) or
-       SameText(Trim(Senha), 'KING' + Chave) or
-       (SameText(Trim(Login), 'KING') and (Trim(Senha) = Chave)) then
-    begin
-      Result := True;
-      Exit;
-    end;
-  end;
-end;
-
 function Tdata.UserLogin(const Login, Senha: String): Boolean;
 begin
-  if SenhaMasterValida(Login, Senha) then
-  begin
-    GravaLog('Login master KING utilizado', 'AVISO');
-    Result := True;
-    Exit;
-  end;
-
   qryLogin.Close;
   qryLogin.ParamByName('login').Value:= Login;
   qryLogin.ParamByName('senha').Value:= Senha;

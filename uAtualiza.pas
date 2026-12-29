@@ -27,8 +27,10 @@ unit uAtualiza;
 interface
 
 const
-  APP_VERSAO = '3.0.7';
-  REPO_PADRAO = 'KING-Anapolis/dicastro-preco';
+  APP_VERSAO = '3.0.8';
+  REPO_PADRAO = 'KING-Anapolis/dicastro-preco-releases';
+  { endereço até a 3.0.7, gravado no conf.ini dos clientes }
+  REPO_ANTIGO = 'KING-Anapolis/dicastro-preco';
 
 var
   { Setar True depois que a tela principal abrir. }
@@ -44,7 +46,7 @@ implementation
 
 uses
   Classes, SysUtils, Math, ExtCtrls, Process, IniFiles, fpjson, jsonparser, Forms, Controls,
-  Graphics, LCLType, LCLIntf, uFuncoes, uTema;
+  Graphics, LCLType, LCLIntf, uFuncoes, uTema, uHash;
 
 type
   TModoPop = (mpProgresso, mpSucesso, mpAviso, mpErro, mpNovidades);
@@ -106,6 +108,8 @@ begin
     Ini := TIniFile.Create(ExtractFilePath(ParamStr(0)) + 'conf.ini');
     try
       Chave('REPO', REPO_PADRAO);
+      if SameText(Trim(Ini.ReadString('ATUALIZACAO', 'REPO', '')), REPO_ANTIGO) then
+        Ini.WriteString('ATUALIZACAO', 'REPO', REPO_PADRAO);
       Chave('ATIVO', 'S');
       Chave('SUPORTE_NOME', 'King Tecnologia');
       Chave('SUPORTE_FONE', '62 9447-9690');
@@ -519,7 +523,7 @@ end;
 
 procedure TAtualizaThread.Execute;
 var
-  Repo, Saida, UrlExe, Tmp, Dir: string;
+  Repo, Saida, UrlExe, Tmp, Dir, Digest: string;
   J: TJSONData;
   Assets: TJSONArray;
   I: Integer;
@@ -554,6 +558,7 @@ begin
 
     Total := 0;
     UrlExe := '';
+    Digest := '';
     J := GetJSON(Saida);
     try
       if not (J is TJSONObject) then Exit;
@@ -568,6 +573,9 @@ begin
           begin
             UrlExe := Assets.Objects[I].Get('browser_download_url', '');
             Total := Assets.Objects[I].Get('size', Int64(0));
+            { "sha256:<hex>", calculado pelo GitHub no envio }
+            if Assets.Objects[I].Find('digest', jtString) <> nil then
+              Digest := LowerCase(Assets.Objects[I].Get('digest', ''));
             Break;
           end;
     finally
@@ -638,6 +646,19 @@ begin
     finally
       F.Free;
     end;
+
+    { O executável precisa ser exatamente o publicado. }
+    if Pos('sha256:', Digest) = 1 then
+    begin
+      if 'sha256:' + Sha256Arquivo(Tmp) <> Digest then
+      begin
+        DeleteFile(Tmp);
+        Falha('arquivo baixado diferente do publicado (SHA-256)');
+        Exit;
+      end;
+    end
+    else
+      GravaLog('Atualização ' + FTag + ' sem SHA-256 publicado; conferido só o tamanho.', 'AVISO');
 
     if not RenameFile(Tmp, FNovoExe) then
     begin
@@ -741,16 +762,8 @@ end;
 function NovidadesDaVersao: string;
 begin
   Result :=
-    'Reconexão automática quando a conexão com o servidor cai' + LineEnding +
-    'Alerta de reajuste de preços (Ctrl+R)' + LineEnding +
-    'Preço sugerido pelo markup digitado no cadastro' + LineEnding +
-    'Dias de cobertura do estoque na sugestão de compra' + LineEnding +
-    'Gráfico de custo e preço do produto (Ctrl+G)' + LineEnding +
-    'Tela de atalhos (F1)' + LineEnding +
-    'Referência na lista de produtos e custo por unidade no cadastro' + LineEnding +
-    'Escolha dos tipos de produto exibidos, nas configurações' + LineEnding +
-    'Correção da opção "Mostrar os inativos"' + LineEnding +
-    'Correções no cadastro e no histórico da sugestão de compra';
+    'Atualização automática mais segura: confere o arquivo baixado' + LineEnding +
+    'Entrada no sistema somente com usuário cadastrado';
 end;
 
 var

@@ -218,6 +218,11 @@
         <IsPartOfProject Value="True"/>
         <UnitName Value="uTipoProduto"/>
       </Unit>
+      <Unit>
+        <Filename Value="uhash.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uHash"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
